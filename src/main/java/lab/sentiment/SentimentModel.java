@@ -13,8 +13,11 @@ import java.util.regex.Pattern;
 final class SentimentModel {
     private static final Pattern WORD = Pattern.compile("\\p{L}+");
 
-    // Each length-2 array stores occurrence counts for positive and negative samples.
-    private final Map<String, int[]> words = new HashMap<>();
+    private static final int POSITIVE = 0;
+    private static final int NEGATIVE = 1;
+    private static final double NEUTRAL_MARGIN = 0.25;
+
+    private final Map<String, int[]> wordCounts = new HashMap<>();
     private final int[] tokenTotals = new int[2];
     private final int[] documentTotals = new int[2];
 
@@ -25,14 +28,14 @@ final class SentimentModel {
             for (String line; (line = rows.readLine()) != null;) {
                 var fields = line.split("\t", 2);
                 int label = switch (fields[0]) {
-                    case "positive" -> 0;
-                    case "negative" -> 1;
+                    case "positive" -> POSITIVE;
+                    case "negative" -> NEGATIVE;
                     default -> throw new IllegalStateException("Unknown training label");
                 };
                 model.documentTotals[label]++;
                 var tokens = WORD.matcher(fields[1].toLowerCase(Locale.ROOT));
                 while (tokens.find()) {
-                    model.words.computeIfAbsent(tokens.group(), unused -> new int[2])[label]++;
+                    model.wordCounts.computeIfAbsent(tokens.group(), unused -> new int[2])[label]++;
                     model.tokenTotals[label]++;
                 }
             }
@@ -43,20 +46,22 @@ final class SentimentModel {
     }
 
     String predict(String text) {
-        double odds = Math.log((double) documentTotals[0] / documentTotals[1]);
+        double odds = Math.log((double) documentTotals[POSITIVE] / documentTotals[NEGATIVE]);
         var tokens = WORD.matcher(text.toLowerCase(Locale.ROOT));
-        int knownWords = 0;
-        var vocabulary = words.size();
+        boolean hasKnownWords = false;
+        int vocabularySize = wordCounts.size();
+        int positiveDenominator = tokenTotals[POSITIVE] + vocabularySize;
+        int negativeDenominator = tokenTotals[NEGATIVE] + vocabularySize;
         while (tokens.find()) {
-            var counts = words.get(tokens.group());
+            var counts = wordCounts.get(tokens.group());
             if (counts == null) {
                 continue;
             }
-            knownWords++;
-            odds += Math.log((counts[0] + 1.0) / (tokenTotals[0] + vocabulary))
-                  - Math.log((counts[1] + 1.0) / (tokenTotals[1] + vocabulary));
+            hasKnownWords = true;
+            odds += Math.log((counts[POSITIVE] + 1.0) / positiveDenominator)
+                    - Math.log((counts[NEGATIVE] + 1.0) / negativeDenominator);
         }
-        if (knownWords == 0 || Math.abs(odds) < 0.25) {
+        if (!hasKnownWords || Math.abs(odds) < NEUTRAL_MARGIN) {
             return "neutral";
         }
         return odds > 0 ? "positive" : "negative";

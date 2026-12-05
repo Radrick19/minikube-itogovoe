@@ -1,7 +1,7 @@
 """Check the local demo or send a short load through its Ingress."""
 
-from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
 import sys
@@ -33,16 +33,16 @@ def smoke():
             ("отличный приятный результат", "positive"),
             ("стол окно документ", "neutral"),
         ]
-        for text, expected in cases:
+        for text, expected_sentiment in cases:
             status, result = request(connection, text)
-            assert status == 200 and result["sentiment"] == expected, (text, status, result)
+            assert status == 200 and result["sentiment"] == expected_sentiment, (text, status, result)
             print(f"{text}: {result['sentiment']} ({result['pod']})")
         status, _ = request(connection, "")
         assert status == 400
         print("Empty text: HTTP 400")
-        pods = Counter(request(connection, "hello")[1]["pod"] for _ in range(24))
-        assert len(pods) >= 3, pods
-        for pod, count in sorted(pods.items()):
+        pod_counts = Counter(request(connection, "hello")[1]["pod"] for _ in range(24))
+        assert len(pod_counts) >= 3, pod_counts
+        for pod, count in sorted(pod_counts.items()):
             print(f"{pod}: {count} of 24 requests")
     finally:
         connection.close()
@@ -50,13 +50,13 @@ def smoke():
 
 def load():
     text = "excellent service great friendly product " * 90
-    end = time.monotonic() + 85
+    deadline = time.monotonic() + 85
 
     def send():
         successes = errors = 0
         connection = http.client.HTTPConnection(HOST, PORT, timeout=5)
         try:
-            while time.monotonic() < end:
+            while time.monotonic() < deadline:
                 try:
                     status, result = request(connection, text)
                     if status == 200 and result.get("sentiment") == "positive":

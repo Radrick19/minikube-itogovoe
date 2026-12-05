@@ -13,6 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 @SpringBootApplication
 @RestController
 public class SentimentApplication {
+    private static final int MAX_TEXT_LENGTH = 4096;
+
     private final SentimentModel model = SentimentModel.load();
     private final String pod = System.getenv().getOrDefault("HOSTNAME", "local");
 
@@ -22,8 +24,8 @@ public class SentimentApplication {
 
     @GetMapping("/api/sentiment")
     public Map<String, String> sentiment(@RequestParam String text) {
-        if (text.isBlank() || text.length() > 4096) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected 1–4096 characters");
+        if (text.isBlank() || text.length() > MAX_TEXT_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected 1–" + MAX_TEXT_LENGTH + " characters");
         }
         return Map.of("sentiment", model.predict(text), "pod", pod);
     }
